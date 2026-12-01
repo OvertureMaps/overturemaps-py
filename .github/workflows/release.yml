@@ -113,7 +113,7 @@ jobs:
           persist-credentials: false
 
       - name: Comment on released PRs and issues
-        uses: lowlysre/psr-success-comment@9d3379b775ba7f6fd8b10e5b3dd8a4afe289ceb5 # v1.0.0
+        uses: lowlysre/psr-success-comment@0bf771e29474aeedad0e4726552c03e1ede4ff55 # v1.0.1
         with:
           tag: ${{ needs.release.outputs.tag }}
           version: ${{ needs.release.outputs.version }}
