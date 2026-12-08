@@ -45,7 +45,7 @@ jobs:
 
       - name: Generate app token
         id: app-token
-        uses: OvertureMaps/workflows/.github/actions/releaser-token@ba612d4c85b179dee7ecbe55be32d670cba9de86 # v1.0.3
+        uses: OvertureMaps/workflows/.github/actions/releaser-token@b7c248ccc5c359f79d425e95207d7ebe0358ed80 # v1.0.4
 
       - name: Create draft release
         id: release
@@ -88,7 +88,7 @@ jobs:
     steps:
       - name: Generate app token
         id: app-token
-        uses: OvertureMaps/workflows/.github/actions/releaser-token@ba612d4c85b179dee7ecbe55be32d670cba9de86 # v1.0.3
+        uses: OvertureMaps/workflows/.github/actions/releaser-token@b7c248ccc5c359f79d425e95207d7ebe0358ed80 # v1.0.4
 
       - name: Publish release
         env:
