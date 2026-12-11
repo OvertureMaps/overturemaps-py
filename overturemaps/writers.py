@@ -9,10 +9,12 @@ import json
 import os
 import sys
 
-import orjson
+import msgspec
 import pyarrow.parquet as pq
 import shapely
 from tqdm import tqdm
+
+_JSON_ENCODER = msgspec.json.Encoder()
 
 
 def get_writer(output_format, path, schema):
@@ -134,9 +136,9 @@ class GeoJSONSeqWriter(BaseGeoJSONWriter):
         # GeoJSON Feature identity belongs at top-level "id", not under properties.
         feature_id = props.get("id")
         properties = {k: v for k, v in props.items() if k != "id" and v is not None}
-        props_str = orjson.dumps(properties).decode()
+        props_str = _JSON_ENCODER.encode(properties).decode()
         feature_id_str = (
-            f'"id":{orjson.dumps(feature_id).decode()},' if feature_id is not None else ""
+            f'"id":{_JSON_ENCODER.encode(feature_id).decode()},' if feature_id is not None else ""
         )
         self.writer.write(
             f'{{{feature_id_str}"type":"Feature","geometry":{geom_str},"properties":{props_str}}}\n'
@@ -153,9 +155,9 @@ class GeoJSONWriter(BaseGeoJSONWriter):
         # Keep feature id semantics consistent across both GeoJSON output modes.
         feature_id = props.get("id")
         properties = {k: v for k, v in props.items() if k != "id" and v is not None}
-        props_str = orjson.dumps(properties).decode()
+        props_str = _JSON_ENCODER.encode(properties).decode()
         feature_id_str = (
-            f'"id":{orjson.dumps(feature_id).decode()},' if feature_id is not None else ""
+            f'"id":{_JSON_ENCODER.encode(feature_id).decode()},' if feature_id is not None else ""
         )
         if self._has_written_feature:
             self.writer.write(",\n")

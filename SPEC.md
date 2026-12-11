@@ -282,7 +282,7 @@ Abstract base class managing file handle or stream lifecycle. Subclasses impleme
 - One `{"type":"Feature","geometry":...,"properties":...}\n` per feature.
 - Geometry: WKB → Shapely → `shapely.to_geojson()`.
 - Properties: all non-`geometry`, non-`bbox` columns; `None` values excluded.
-- Serialization: `orjson` for properties; Shapely's native GeoJSON for geometry.
+- Serialization: `msgspec` for properties; Shapely's native GeoJSON for geometry.
 
 ### 6.2 `GeoJSONWriter`
 
@@ -424,7 +424,7 @@ State file path = `{output_path}.state` (e.g. `boston.geojson.state`).
 |---|---|---|
 | `click` | 8.3.0 | CLI framework |
 | `colorama` | 0.4.6 | ANSI color compatibility on Windows (used automatically by Click) |
-| `orjson` | 3.9.0 | Fast JSON serialization for GeoJSON output |
+| `msgspec` | 0.20.0 | Fast JSON serialization for GeoJSON output |
 | `pyfiglet` | 1.0.2 | ASCII art banner on naked CLI invocation |
 | `pyarrow` | 15.0.2 | Parquet reading, S3 access, batch streaming |
 | `shapely` | 2.1.0 | WKB decoding, GeoJSON conversion |

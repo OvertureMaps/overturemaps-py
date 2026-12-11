@@ -139,6 +139,30 @@ class TestGeoJSONWriter:
         assert writer.is_open is False
 
 
+class TestNonFiniteFloats:
+    """Non-finite floats must come out as null, which keeps the output valid JSON."""
+
+    def test_geojsonseq_writes_null_for_non_finite_floats(self):
+        buf = io.StringIO()
+        writer = GeoJSONSeqWriter(buf)
+        writer.write_feature(
+            '{"type":"Point","coordinates":[0,0]}',
+            {"a": float("nan"), "b": [float("inf")]},
+        )
+        props = json.loads(buf.getvalue().strip(), parse_constant=pytest.fail)["properties"]
+        assert props == {"a": None, "b": [None]}
+
+    def test_geojson_writes_null_for_non_finite_floats(self):
+        buf = io.StringIO()
+        with GeoJSONWriter(buf) as writer:
+            writer.write_feature(
+                '{"type":"Point","coordinates":[0,0]}',
+                {"a": float("nan"), "b": [float("-inf")]},
+            )
+        props = json.loads(buf.getvalue(), parse_constant=pytest.fail)["features"][0]["properties"]
+        assert props == {"a": None, "b": [None]}
+
+
 class TestGetWriter:
     def test_geojson_returns_geojson_writer(self):
         buf = io.StringIO()
