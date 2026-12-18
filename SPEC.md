@@ -116,7 +116,8 @@ Persisted as JSON sidecar beside output files.
 | `last_run` | `str` | ISO 8601 datetime |
 | `theme` | `str` | Overture theme name |
 | `type` | `str` | Overture feature type |
-| `bbox` | `BBox \| None` | `None` = global download |
+| `bbox` | `BBox \| None` | Optional user-supplied bounding box |
+| `within` | `str` (optional) | Division GERS ID used for clipping |
 | `backend` | `Backend` | Output format |
 | `output` | `str` | **Absolute** output file path |
 
@@ -197,7 +198,8 @@ overturemaps download [OPTIONS]
 
 | Option | Type | Required | Default | Notes |
 |---|---|---|---|---|
-| `--bbox` | `xmin,ymin,xmax,ymax` | No | global | Validated by `BboxParamType` |
+| `--bbox` | `xmin,ymin,xmax,ymax` | No | — | Validated by `BboxParamType` |
+| `--within` | Division GERS UUID | No | — | Clip to the division area in the selected release, intersected with `--bbox` if supplied |
 | `-f` | `geojson\|geojsonseq\|geoparquet` | Yes | — | Output format |
 | `-o / --output` | Path | Cond. | stdout | Required for `geoparquet` |
 | `-t / --type` | Choice | Yes | — | Must be one of 15 types |
@@ -207,7 +209,7 @@ overturemaps download [OPTIONS]
 | `--request_timeout` | int | No | — | S3 request timeout (seconds) |
 
 **Warnings** (stderr, non-fatal):
-- No `--bbox`: warn with estimated download size (~1.2 TB GeoJSON / ~400 GB GeoParquet).
+- Neither `--bbox` nor `--within`: warn with estimated download size (~1.2 TB GeoJSON / ~400 GB GeoParquet).
 - `--bbox` covers ≥ 1% of Earth's surface (`area_sq_deg ≥ 648`): warn with size estimates.
 
 **Post-download**: Writes `.state` sidecar (see §3.4). Uses resolved absolute path.

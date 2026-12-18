@@ -13,7 +13,9 @@ import uuid
 from datetime import datetime, timezone
 
 import click
+import shapely
 
+from .boundaries import candidate_bbox, clip_to_boundary, division_boundary
 from .changelog import query_changelog_ids, summarize_changelog
 from .core import (
     get_all_overture_types,
@@ -145,6 +147,12 @@ def cli(ctx):
 @cli.command()
 @click.option("--bbox", required=False, type=BboxParamType())
 @click.option(
+    "--within",
+    type=click.UUID,
+    metavar="DIVISION_ID",
+    help="Clip features to the area of this division GERS ID.",
+)
+@click.option(
     "-f",
     "output_format",
     type=click.Choice(["geojson", "geojsonseq", "geoparquet"]),
@@ -177,9 +185,27 @@ def cli(ctx):
 @click.option("--connect_timeout", required=False, type=int)
 @click.option("--request_timeout", required=False, type=int)
 def download(
-    bbox, output_format, output, type_, release, connect_timeout, request_timeout, stac
+    bbox, within, output_format, output, type_, release, connect_timeout, request_timeout, stac
 ):
-    if bbox is None:
+    if output_format == "geoparquet" and output is None:
+        raise click.UsageError(
+            "Output file (-o/--output) is required when using geoparquet format"
+        )
+
+    search_bbox = bbox
+    boundary = None
+    if within is not None:
+        boundary = division_boundary(str(within), release, connect_timeout, request_timeout)
+        if boundary is None:
+            raise click.BadParameter(
+                f"No division area found for {within} in release {release}.", param_hint="--within"
+            )
+        if bbox is not None:
+            boundary = boundary.intersection(shapely.box(*bbox))
+        if not boundary.is_empty:
+            search_bbox = candidate_bbox(boundary)
+
+    if search_bbox is None:
         click.secho(
             "Warning: No bounding box provided. Downloading the entire dataset "
             "for this type. The full Overture dataset is approximately "
@@ -189,7 +215,7 @@ def download(
             err=True,
         )
     else:
-        area = _bbox_area_sq_deg(bbox[0], bbox[1], bbox[2], bbox[3])
+        area = _bbox_area_sq_deg(*search_bbox)
         fraction = area / EARTH_AREA_SQ_DEG
         if fraction >= LARGE_BBOX_THRESHOLD:
             pct = fraction * 100
@@ -203,11 +229,6 @@ def download(
                 err=True,
             )
 
-    if output_format == "geoparquet" and output is None:
-        raise click.UsageError(
-            "Output file (-o/--output) is required when using geoparquet format"
-        )
-
     if output is None:
         if hasattr(sys.stdout, "reconfigure"):
             sys.stdout.reconfigure(encoding="utf-8")
@@ -216,11 +237,14 @@ def download(
         output_file = output
 
     reader = record_batch_reader(
-        type_, bbox, release, connect_timeout, request_timeout, stac
+        type_, search_bbox, release, connect_timeout, request_timeout, stac
     )
 
     if reader is None:
         return
+
+    if boundary is not None:
+        reader = clip_to_boundary(reader, boundary)
 
     with get_writer(output_format, output_file, schema=reader.schema) as writer:
         copy(reader, writer)
@@ -248,6 +272,7 @@ def download(
                 if bbox is not None
                 else None
             ),
+            within=str(within) if within is not None else None,
             backend=backend,
             output=output_path,
         )

@@ -58,6 +58,7 @@ class PipelineState:
     bbox: BBox | None
     backend: Backend
     output: str  # file path
+    within: str | None = None  # division GERS ID used for clipping
 
     def as_dict(self) -> dict:
         """Convert state to a dictionary for JSON serialization."""
@@ -69,6 +70,7 @@ class PipelineState:
             "bbox": self.bbox.as_dict() if self.bbox is not None else None,
             "backend": str(self.backend),
             "output": self.output,
+            **({"within": self.within} if self.within is not None else {}),
         }
 
     @classmethod
@@ -83,4 +85,5 @@ class PipelineState:
             bbox=BBox.from_dict(bbox_data) if bbox_data is not None else None,
             backend=Backend(data["backend"]),
             output=data["output"],
+            within=data.get("within"),
         )
