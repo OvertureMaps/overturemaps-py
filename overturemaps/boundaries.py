@@ -41,6 +41,23 @@ def candidate_bbox(boundary):
     ]
 
 
+def empty_reader(overture_type, release, connect_timeout=None, request_timeout=None, stac=True):
+    """Return an empty RecordBatchReader with the type's schema, avoiding a bbox scan."""
+    schema = None
+    if stac:
+        try:
+            schema = core._type_schema(overture_type, release, connect_timeout, request_timeout)
+        except Exception:
+            schema = None
+    if schema is None:
+        dataset = ds.dataset(
+            core._dataset_path(overture_type, release),
+            filesystem=core._s3_filesystem(connect_timeout, request_timeout),
+        )
+        schema = dataset.schema
+    return pa.RecordBatchReader.from_batches(core.geoarrow_schema_adapter(schema), [])
+
+
 def clip_to_boundary(reader, boundary):
     """Clip features batch by batch, keeping row bounds consistent with the new WKB."""
     schema = reader.schema

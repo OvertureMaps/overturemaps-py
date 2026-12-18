@@ -114,10 +114,30 @@ def test_within_and_bbox(local_release, fmt):
     assert shape(features[0]["geometry"]).equals(LineString([(1.5, 2), (2, 2)]))
 
 
-def test_disjoint_bbox(local_release):
-    result = run_download("--bbox=20,20,21,21", "--no-stac", "-f", "geojson")
+def test_disjoint_bbox(local_release, monkeypatch):
+    def fail_reader(*args, **kwargs):
+        raise AssertionError("record_batch_reader should not be called for a disjoint bbox")
+
+    monkeypatch.setattr("overturemaps.cli.record_batch_reader", fail_reader)
+    result = run_download("--bbox=20,20,60,60", "--no-stac", "-f", "geojson")
     assert result.exit_code == 0, result.output
+    assert "Warning:" not in result.stderr
     assert json.loads(result.stdout)["features"] == []
+
+
+def test_disjoint_bbox_geoparquet(local_release, monkeypatch):
+    def fail_reader(*args, **kwargs):
+        raise AssertionError("record_batch_reader should not be called for a disjoint bbox")
+
+    monkeypatch.setattr("overturemaps.cli.record_batch_reader", fail_reader)
+    path = local_release / "empty.parquet"
+    result = run_download("--bbox=20,20,60,60", "--no-stac", "-f", "geoparquet", "-o", str(path))
+    assert result.exit_code == 0, result.output
+    assert "Warning:" not in result.stderr
+    table = pq.read_table(path)
+    assert table.num_rows == 0
+    assert json.loads(table.schema.metadata[b"geo"])["columns"]["geometry"]["geometry_types"] == []
+    assert load_state(get_state_path(path)).within == DIVISION
 
 
 def test_unknown_division(local_release):

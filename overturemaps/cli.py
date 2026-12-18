@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 import click
 import shapely
 
-from .boundaries import candidate_bbox, clip_to_boundary, division_boundary
+from .boundaries import candidate_bbox, clip_to_boundary, division_boundary, empty_reader
 from .changelog import query_changelog_ids, summarize_changelog
 from .core import (
     get_all_overture_types,
@@ -205,29 +205,32 @@ def download(
         if not boundary.is_empty:
             search_bbox = candidate_bbox(boundary)
 
-    if search_bbox is None:
-        click.secho(
-            "Warning: No bounding box provided. Downloading the entire dataset "
-            "for this type. The full Overture dataset is approximately "
-            "1.2 TB as GeoJSON and 400 GB as GeoParquet.",
-            fg="yellow",
-            bold=True,
-            err=True,
-        )
-    else:
-        area = _bbox_area_sq_deg(*search_bbox)
-        fraction = area / EARTH_AREA_SQ_DEG
-        if fraction >= LARGE_BBOX_THRESHOLD:
-            pct = fraction * 100
+    empty_boundary = boundary is not None and boundary.is_empty
+
+    if not empty_boundary:
+        if search_bbox is None:
             click.secho(
-                f"Warning: The bounding box covers ~{pct:.1f}% of Earth's surface. "
-                f"This may take a long time and use significant bandwidth. "
-                f"The full Overture dataset is approximately "
-                f"1.2 TB as GeoJSON and 400 GB as GeoParquet.",
+                "Warning: No bounding box provided. Downloading the entire dataset "
+                "for this type. The full Overture dataset is approximately "
+                "1.2 TB as GeoJSON and 400 GB as GeoParquet.",
                 fg="yellow",
                 bold=True,
                 err=True,
             )
+        else:
+            area = _bbox_area_sq_deg(*search_bbox)
+            fraction = area / EARTH_AREA_SQ_DEG
+            if fraction >= LARGE_BBOX_THRESHOLD:
+                pct = fraction * 100
+                click.secho(
+                    f"Warning: The bounding box covers ~{pct:.1f}% of Earth's surface. "
+                    f"This may take a long time and use significant bandwidth. "
+                    f"The full Overture dataset is approximately "
+                    f"1.2 TB as GeoJSON and 400 GB as GeoParquet.",
+                    fg="yellow",
+                    bold=True,
+                    err=True,
+                )
 
     if output is None:
         if hasattr(sys.stdout, "reconfigure"):
@@ -236,18 +239,30 @@ def download(
     else:
         output_file = output
 
-    reader = record_batch_reader(
-        type_, search_bbox, release, connect_timeout, request_timeout, stac
-    )
+    if empty_boundary:
+        if output_format == "geoparquet":
+            reader = clip_to_boundary(
+                empty_reader(type_, release, connect_timeout, request_timeout, stac),
+                boundary,
+            )
+            with get_writer(output_format, output_file, schema=reader.schema) as writer:
+                copy(reader, writer)
+        else:
+            with get_writer(output_format, output_file, schema=None):
+                pass
+    else:
+        reader = record_batch_reader(
+            type_, search_bbox, release, connect_timeout, request_timeout, stac
+        )
 
-    if reader is None:
-        return
+        if reader is None:
+            return
 
-    if boundary is not None:
-        reader = clip_to_boundary(reader, boundary)
+        if boundary is not None:
+            reader = clip_to_boundary(reader, boundary)
 
-    with get_writer(output_format, output_file, schema=reader.schema) as writer:
-        copy(reader, writer)
+        with get_writer(output_format, output_file, schema=reader.schema) as writer:
+            copy(reader, writer)
 
     if output is not None:
         output_path = os.path.abspath(os.path.expanduser(output))
