@@ -52,6 +52,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions: {}
     steps:
-      - uses: lowlydba/are-we-good@6b10e5f2697555fbaf7f8f37ce38d4454c954a4c # v1.2.2
+      - uses: lowlydba/are-we-good@686fbfb20bb075b83b01dde3577a9f1b5e133a19 # v1.2.3
         with:
           jobs: ${{ toJSON(needs) }}
