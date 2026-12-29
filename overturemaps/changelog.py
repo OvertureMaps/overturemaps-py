@@ -5,10 +5,10 @@ It supports STAC catalog acceleration when available.
 
 STAC Support
 ------------
-This module is prepared to use the STAC catalog for accelerated spatial queries
-when changelog files are added to the STAC index. The _get_changelog_files_from_stac()
-function will automatically enable this optimization once the catalog includes changelog
-partitions. Until then, queries fall back to direct S3 path scanning.
+The _get_changelog_files_from_stac() function reads the STAC changelog index at
+`{release}/changelog/items.parquet` to select only files whose bounding boxes
+overlap the query bbox. If a release has no index, queries fall back to direct
+S3 path scanning.
 
 See: https://stac.overturemaps.org/
 """
@@ -37,13 +37,10 @@ def _get_changelog_files_from_stac(
 ) -> Optional[list[str]]:
     """Get changelog file paths from STAC catalog for spatial query optimization.
 
-    This function checks the STAC catalog for changelog file entries and returns
-    only the files whose bounding boxes intersect with the query bbox. This can
-    dramatically reduce query time by avoiding full S3 partition scans.
-
-    NOTE: As of early 2026, changelog files are not yet included in the STAC catalog.
-    This function is prepared for when that feature becomes available. Until then,
-    it returns None, causing queries to fall back to direct S3 path scanning.
+    This function reads the STAC changelog index for the release and returns
+    only the files whose bounding boxes intersect with the query bbox. If the
+    release has no index (or it cannot be read), it returns None so the caller
+    falls back to scanning the full S3 folder.
 
     Args:
         theme: Overture theme name (e.g., "buildings").
@@ -54,7 +51,9 @@ def _get_changelog_files_from_stac(
     Returns:
         List of S3 paths (bucket/key format) if STAC has changelog data, None otherwise.
     """
-    stac_changelog_url = f"https://stac.overturemaps.org/{release}/changelog.parquet"
+    stac_changelog_url = (
+        f"https://stac.overturemaps.org/{release}/changelog/items.parquet"
+    )
 
     try:
         # Try to read the STAC changelog index
@@ -63,8 +62,10 @@ def _get_changelog_files_from_stac(
             buffer = io.BytesIO(data)
             stac_table = pq.read_table(buffer)
 
-        # Filter by theme/type
-        feature_type_filter = (pc.field("theme") == theme) & (pc.field("type") == type_)
+        # Filter by theme/feature_type (in STAC items.parquet, `type` is always "Feature")
+        feature_type_filter = (pc.field("theme") == theme) & (
+            pc.field("feature_type") == type_
+        )
 
         # Spatial filter: only include files whose bbox overlaps query bbox
         bbox_filter = (
@@ -90,7 +91,7 @@ def _get_changelog_files_from_stac(
             return []
 
     except Exception:
-        # STAC changelog not available yet, return None to trigger fallback
+        # STAC changelog index unavailable, return None to trigger fallback
         return None
 
 
@@ -105,9 +106,8 @@ def query_changelog_ids(
     This function reads changelog Parquet files from S3 and returns sets of IDs
     for added, modified, and removed features within the specified bbox.
 
-    Automatically attempts to use STAC catalog for query acceleration. When changelog
-    files are added to STAC, this will speed up spatial queries. Until then, transparently
-    falls back to direct S3 access.
+    Uses the STAC changelog index when available to open only overlapping files,
+    falling back to scanning the full S3 partition if the release has no index.
 
     Args:
         release: Overture release ID (e.g. "2024-11-13.0").
@@ -118,7 +118,6 @@ def query_changelog_ids(
     Returns:
         Dictionary mapping change_type to sets of feature IDs.
     """
-    # Try STAC first (will automatically work when changelog added to STAC)
     s3_paths = _get_changelog_files_from_stac(theme, type_, bbox, release)
 
     # Create S3 filesystem

@@ -59,8 +59,8 @@ Models (models.py)           ← pure data classes, no I/O
 3. Open shard; apply `filters=[("id", "=", gers_id)]`.
 
 **Changelog path**:
-1. Attempt STAC-based file list (future capability; currently always falls back).
-2. Open S3 changelog partition directly with hive partitioning.
+1. Fetch `/{release}/changelog/items.parquet` and filter by `theme`, `feature_type`, and `bbox` to select overlapping files.
+2. Open those files (or fall back to the full S3 changelog partition if the index is unavailable) with hive partitioning.
 3. Apply spatial bbox filter and `change_type != "unchanged"`.
 
 ### 2.3 S3 Path Conventions
@@ -338,7 +338,7 @@ Returns `{theme: {type: {change_type: count}}}`. Uses `pyarrow.compute.value_cou
 
 ### 7.3 STAC Fallback Design
 
-`_get_changelog_files_from_stac()` returns `None` on any exception. Callers treat `None` as "fall back to direct S3 path scan." This design supports future STAC changelog integration without changing caller code.
+`_get_changelog_files_from_stac()` reads `/{release}/changelog/items.parquet` and returns `None` on any exception. Callers treat `None` as "fall back to direct S3 path scan."
 
 ---
 
@@ -394,7 +394,7 @@ State file path = `{output_path}.state` (e.g. `boston.geojson.state`).
 - **Anonymous S3**: No credentials to rotate, expire, or leak.
 - **STAC cache**: Catalog and per-release file index. In-process only; no disk cache. TTL = process lifetime.
 - **STAC index retries**: Downloads of a release's file index retry HTTP 429 and 5xx 3 times with exponential backoff, honouring `Retry-After` (at most 30 s per wait). Other STAC requests aren't retried.
-- **Changelog fallback**: STAC stub failure is silent; direct S3 scan always attempted.
+- **Changelog fallback**: STAC changelog index failure is silent; direct S3 scan is always attempted.
 - **Empty batch filtering**: Zero-row batches never passed to writers.
 - **State load failures**: Always `None`, never exception. Stale state = staleness check reports "update available", not a crash.
 
